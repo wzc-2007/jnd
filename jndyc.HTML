@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PC28预测分析</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: #f8fafc;
+            color: #333;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            padding: 16px;
+            margin-bottom: 16px;
+        }
+        
+        .countdown {
+            font-size: 24px;
+            font-weight: 600;
+            color: #3b82f6;
+            margin: 8px 0;
+        }
+        
+        .prediction-badge {
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+        
+        .kill-badge {
+            background-color: rgba(239, 68, 68, 0.1);
+            color: #ef4444;
+        }
+        
+        .comb-badge {
+            background-color: rgba(59, 130, 246, 0.1);
+            color: #3b82f6;
+        }
+        
+        .tab-active {
+            border-bottom: 2px solid #3b82f6;
+            color: #3b82f6;
+            font-weight: 500;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        th, td {
+            padding: 12px 16px;
+            text-align: left;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        
+        th {
+            font-weight: 500;
+            color: #6b7280;
+            background-color: #f9fafb;
+        }
+        
+        tr:hover {
+            background-color: #f9fafb;
+        }
+        
+        .correct {
+            color: #10b981;
+        }
+        
+        .wrong {
+            color: #ef4444;
+        }
+        
+        .combination-item {
+            display: inline-block;
+            margin-right: 4px;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div class="container mx-auto px-4 py-6 max-w-3xl">
+        <!-- 倒计时卡片 -->
+        <div class="card text-center">
+            <div class="text-gray-600 mb-1">下一期开奖倒计时</div>
+            <div id="countdown" class="countdown">--:--</div>
+            <div class="text-sm text-gray-500">
+                最新开奖: <span id="latest-period" class="font-medium">--</span>
+            </div>
+        </div>
+        
+        <!-- 预测卡片 -->
+        <div id="prediction-container" class="card hidden">
+            <div class="flex justify-between items-center mb-3">
+                <h2 class="text-lg font-semibold">杀组预测</h2>
+                <button id="toggle-kill-process" class="text-sm text-blue-500">
+                    <i class="fa fa-eye-slash mr-1"></i>显示算法
+                </button>
+            </div>
+            <div id="prediction-content" class="mb-3"></div>
+            <div id="kill-algorithm" class="hidden bg-gray-50 p-3 rounded text-sm">
+                <h4 class="font-medium mb-2">杀组算法过程:</h4>
+                <div id="kill-algorithm-steps"></div>
+            </div>
+        </div>
+        
+        <!-- 组合预测卡片 -->
+        <div id="combination-container" class="card hidden">
+            <div class="flex justify-between items-center mb-3">
+                <h2 class="text-lg font-semibold">组合预测</h2>
+                <button id="toggle-comb-process" class="text-sm text-blue-500">
+                    <i class="fa fa-eye-slash mr-1"></i>显示算法
+                </button>
+            </div>
+            <div id="combination-content" class="mb-3"></div>
+            <div id="comb-algorithm" class="hidden bg-gray-50 p-3 rounded text-sm">
+                <h4 class="font-medium mb-2">组合算法过程:</h4>
+                <div id="comb-algorithm-steps"></div>
+            </div>
+        </div>
+        
+        <!-- 开奖历史数据 -->
+        <div class="card">
+            <div class="flex justify-between items-center mb-3">
+                <h2 class="text-lg font-semibold">开奖历史数据</h2>
+                <button id="refresh" class="text-sm text-blue-500">
+                    <i class="fa fa-refresh mr-1"></i>刷新
+                </button>
+            </div>
+            <div class="overflow-x-auto">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>开奖期号</th>
+                            <th>开奖时间</th>
+                            <th>开奖号码</th>
+                        </tr>
+                    </thead>
+                    <tbody id="lottery-results">
+                        <tr>
+                            <td colspan="3" class="py-4 text-center text-gray-500">
+                                <i class="fa fa-circle-o-notch fa-spin text-blue-500 mr-2"></i>
+                                正在加载数据...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <!-- 统计卡片 -->
+        <div class="card">
+            <h2 class="text-lg font-semibold mb-4">预测统计</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- 杀组统计 -->
+                <div>
+                    <h3 class="font-medium mb-2">杀组统计</h3>
+                    <div class="grid grid-cols-4 gap-2">
+                        <div class="text-center">
+                            <div class="text-lg font-semibold" id="kill-total">0</div>
+                            <div class="text-xs text-gray-500">总预测</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-lg font-semibold text-green-500" id="kill-correct">0</div>
+                            <div class="text-xs text-gray-500">正确</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-lg font-semibold text-red-500" id="kill-wrong">0</div>
+                            <div class="text-xs text-gray-500">错误</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-lg font-semibold text-blue-500" id="kill-accuracy">0%</div>
+                            <div class="text-xs text-gray-500">准确率</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 组合统计 -->
+                <div>
+                    <h3 class="font-medium mb-2">组合统计</h3>
+                    <div class="grid grid-cols-4 gap-2">
+                        <div class="text-center">
+                            <div class="text-lg font-semibold" id="comb-total">0</div>
+                            <div class="text-xs text-gray-500">总预测</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-lg font-semibold text-green-500" id="comb-correct">0</div>
+                            <div class="text-xs text-gray-500">正确</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-lg font-semibold text-red-500" id="comb-wrong">0</div>
+                            <div class="text-xs text-gray-500">错误</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-lg font-semibold text-blue-500" id="comb-accuracy">0%</div>
+                            <div class="text-xs text-gray-500">准确率</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 预测记录 -->
+        <div class="card">
+            <div class="flex justify-between items-center mb-3">
+                <h2 class="text-lg font-semibold">预测记录</h2>
+                <div class="flex space-x-2">
+                    <button id="show-kill-records" class="text-sm tab-active">杀组记录</button>
+                    <button id="show-combination-records" class="text-sm">组合记录</button>
+                    <button id="clear-records" class="text-sm text-red-500">
+                        <i class="fa fa-trash mr-1"></i>清除记录
+                    </button>
+                </div>
+            </div>
+            
+            <div class="overflow-x-auto">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>期号</th>
+                            <th>预测</th>
+                            <th>实际</th>
+                            <th>结果</th>
+                        </tr>
+                    </thead>
+                    <tbody id="prediction-records">
+                        <tr>
+                            <td colspan="4" class="py-4 text-center text-gray-500">暂无预测记录</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 配置
+        const config = {
+            apiUrl: 'https://pc28.help/kj.json?limit=100',
+            lotteryInterval: 210, // 开奖间隔3分30秒(210秒)
+            refreshInterval: 10000 // 每10秒检查一次数据
+        };
+
+        // 全局变量
+        let lotteryData = [];
+        let countdownInterval;
+        let nextDrawTime;
+        let predictionRecords = JSON.parse(localStorage.getItem('predictionRecords')) || [];
+        let combinationRecords = JSON.parse(localStorage.getItem('combinationRecords')) || [];
+        let currentRecordTab = 'kill';
+        let showKillProcess = false; // 默认隐藏杀组算法
+        let showCombProcess = false; // 默认隐藏组合算法
+        
+        // DOM加载完成后初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('refresh').addEventListener('click', fetchData);
+            document.getElementById('show-kill-records').addEventListener('click', () => switchRecordsTab('kill'));
+            document.getElementById('show-combination-records').addEventListener('click', () => switchRecordsTab('combination'));
+            document.getElementById('toggle-kill-process').addEventListener('click', toggleKillProcess);
+            document.getElementById('toggle-comb-process').addEventListener('click', toggleCombProcess);
+            document.getElementById('clear-records').addEventListener('click', clearRecords);
+            
+            fetchData();
+            updateStats();
+            renderRecords();
+        });
+
+        // 清除当前类型的记录
+        function clearRecords() {
+            if (confirm(`确定要清除所有${currentRecordTab === 'kill' ? '杀组' : '组合'}记录吗？此操作不可恢复！`)) {
+                if (currentRecordTab === 'kill') {
+                    predictionRecords = [];
+                    localStorage.setItem('predictionRecords', JSON.stringify(predictionRecords));
+                } else {
+                    combinationRecords = [];
+                    localStorage.setItem('combinationRecords', JSON.stringify(combinationRecords));
+                }
+                updateStats();
+                renderRecords();
+            }
+        }
+
+        // 切换杀组算法显示
+        function toggleKillProcess() {
+            showKillProcess = !showKillProcess;
+            const btn = document.getElementById('toggle-kill-process');
+            btn.innerHTML = showKillProcess 
+                ? '<i class="fa fa-eye mr-1"></i>隐藏算法' 
+                : '<i class="fa fa-eye-slash mr-1"></i>显示算法';
+            document.getElementById('kill-algorithm').style.display = showKillProcess ? 'block' : 'none';
+        }
+
+        // 切换组合算法显示
+        function toggleCombProcess() {
+            showCombProcess = !showCombProcess;
+            const btn = document.getElementById('toggle-comb-process');
+            btn.innerHTML = showCombProcess 
+                ? '<i class="fa fa-eye mr-1"></i>隐藏算法' 
+                : '<i class="fa fa-eye-slash mr-1"></i>显示算法';
+            document.getElementById('comb-algorithm').style.display = showCombProcess ? 'block' : 'none';
+        }
+
+        // 切换记录标签页
+        function switchRecordsTab(tab) {
+            currentRecordTab = tab;
+            document.getElementById('show-kill-records').classList.remove('tab-active');
+            document.getElementById('show-combination-records').classList.remove('tab-active');
+            document.getElementById(`show-${tab}-records`).classList.add('tab-active');
+            renderRecords();
+        }
+
+        // 获取数据
+        function fetchData() {
+            document.getElementById('lottery-results').innerHTML = `
+                <tr>
+                    <td colspan="3" class="py-4 text-center text-gray-500">
+                        <i class="fa fa-circle-o-notch fa-spin text-blue-500 mr-2"></i>
+                        正在加载数据...
+                    </td>
+                </tr>
+            `;
+            
+            fetch(config.apiUrl)
+                .then(response => response.json())
+                .then(data => {
+                    lotteryData = Array.isArray(data) ? data : data.data || [];
+                    if (lotteryData.length === 0) throw new Error('无数据');
+                    
+                    renderData();
+                    setupCountdown();
+                    makePrediction();
+                    makeCombinationPrediction();
+                })
+                .catch(error => {
+                    console.error('获取数据出错:', error);
+                    document.getElementById('lottery-results').innerHTML = `
+                        <tr>
+                            <td colspan="3" class="py-4 text-center text-gray-500">
+                                <i class="fa fa-exclamation-triangle mr-2"></i>
+                                加载失败
+                            </td>
+                        </tr>
+                    `;
+                });
+        }
+
+        // 渲染数据表格
+        function renderData() {
+            const html = lotteryData.slice(0, 10).map(item => {
+                const nums = item.opennum.split('+').map(n => n.trim());
+                const sum = nums.reduce((a, b) => parseInt(a) + parseInt(b), 0);
+                return `
+                    <tr>
+                        <td class="text-sm">${item.qihao}</td>
+                        <td class="text-sm text-gray-500">${formatTime(item.opentime)}</td>
+                        <td class="text-sm">${nums.join('+')}=${sum}</td>
+                    </tr>
+                `;
+            }).join('');
+            
+            document.getElementById('lottery-results').innerHTML = html || `
+                <tr>
+                    <td colspan="3" class="py-4 text-center text-gray-500">无数据</td>
+                </tr>
+            `;
+        }
+
+        // 格式化时间
+        function formatTime(timeStr) {
+            if (!timeStr) return '--';
+            if (timeStr.includes('-') && timeStr.includes(':')) return timeStr;
+            
+            const ts = Number(timeStr);
+            if (!isNaN(ts)) {
+                const date = new Date(ts > 1e12 ? ts : ts * 1000);
+                return date.toLocaleString('zh-CN', {
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit'
+                });
+            }
+            return timeStr;
+        }
+
+        // 设置倒计时
+        function setupCountdown() {
+            if (lotteryData.length === 0) return;
+            if (countdownInterval) clearInterval(countdownInterval);
+            
+            const latest = lotteryData[0];
+            document.getElementById('latest-period').textContent = latest.qihao || '--';
+            
+            let latestTime;
+            if (latest.opentime.includes('-')) {
+                const [date, time] = latest.opentime.split(' ');
+                const [month, day] = date.split('-');
+                const [hour, min, sec] = time.split(':');
+                latestTime = new Date(new Date().getFullYear(), month-1, day, hour, min, sec);
+            } else {
+                latestTime = new Date(Number(latest.opentime) * 1000);
+            }
+            
+            nextDrawTime = new Date(latestTime.getTime() + config.lotteryInterval * 1000);
+            updateCountdown();
+            countdownInterval = setInterval(updateCountdown, 1000);
+        }
+
+        // 更新倒计时
+        function updateCountdown() {
+            if (!nextDrawTime) return;
+            
+            const diff = nextDrawTime - new Date();
+            if (diff <= 0) {
+                document.getElementById('countdown').textContent = '开奖中...';
+                clearInterval(countdownInterval);
+                setTimeout(fetchData, 5000);
+                return;
+            }
+            
+            const mins = Math.floor(diff / 60000).toString().padStart(2, '0');
+            const secs = Math.floor((diff % 60000) / 1000).toString().padStart(2, '0');
+            document.getElementById('countdown').textContent = `${mins}:${secs}`;
+        }
+
+        // 杀组预测
+        function makePrediction() {
+            if (lotteryData.length < 1) {
+                document.getElementById('prediction-container').classList.add('hidden');
+                return;
+            }
+
+            const latest = lotteryData[0];
+            const nums = latest.opennum.split('+').map(n => parseInt(n.trim()));
+            const nextPeriod = String(parseInt(latest.qihao) + 1);
+
+            // 预测算法
+            const step1 = nums[0] * nums[0];
+            const step2 = step1 + nums[1] + nums[2];
+            const step3Size = step2 <= 13 || (step2 >= 28 && step2 <= 50) ? '小' : '大';
+            const step3OddEven = step2 % 2 === 0 ? '双' : '单';
+            const killGroup = (step3Size === '大' ? '小' : '大') + (step3OddEven === '单' ? '双' : '单');
+
+            // 显示算法过程
+            const algorithmSteps = `
+                <div>1. 取上期第一个号码: ${nums[0]}</div>
+                <div>2. 计算平方: ${nums[0]} × ${nums[0]} = ${step1}</div>
+                <div>3. 加上其他两个号码: ${step1} + ${nums[1]} + ${nums[2]} = ${step2}</div>
+                <div>4. 判断大小: ${step2} ${step3Size === '大' ? '≥14' : '≤13'} → ${step3Size}</div>
+                <div>5. 判断单双: ${step2} ${step3OddEven === '双' ? '是偶数' : '是奇数'} → ${step3OddEven}</div>
+                <div>6. 最终杀组: 杀${killGroup}</div>
+            `;
+            document.getElementById('kill-algorithm-steps').innerHTML = algorithmSteps;
+
+            // 显示预测
+            document.getElementById('prediction-container').classList.remove('hidden');
+            
+            document.getElementById('prediction-content').innerHTML = `
+                <div class="flex justify-between items-center">
+                    <div class="text-gray-600">预测期号: <span class="font-medium">${nextPeriod}</span></div>
+                    <div>
+                        <span class="text-gray-600 mr-2">预测结果:</span>
+                        <span class="prediction-badge kill-badge">杀${killGroup}</span>
+                    </div>
+                </div>
+            `;
+            
+            saveRecord(latest.qihao, nextPeriod, `杀${killGroup}`, 'kill');
+        }
+
+        // 组合预测
+        function makeCombinationPrediction() {
+            if (lotteryData.length < 3) {
+                document.getElementById('combination-container').classList.add('hidden');
+                return;
+            }
+
+            const latestThree = lotteryData.slice(0, 3);
+            const nums = latestThree.map(item => 
+                item.opennum.split('+').map(n => parseInt(n.trim()))
+            );
+            
+            const nextPeriod = String(parseInt(latestThree[0].qihao) + 1);
+            
+            // 计算三个位置的预测
+            const predictions = [0, 1, 2].map(pos => {
+                const sum = nums[0][pos] + nums[1][pos] + nums[2][pos];
+                return (sum >= 14 ? '大' : '小') + (sum % 2 === 0 ? '双' : '单');
+            });
+            
+            // 显示算法过程
+            let algorithmSteps = '';
+            [0, 1, 2].forEach(pos => {
+                algorithmSteps += `
+                    <div class="mb-2">
+                        <div>位${pos+1}计算:</div>
+                        <div>${nums[2][pos]} (前3期) + ${nums[1][pos]} (前2期) + ${nums[0][pos]} (前1期) = ${nums[0][pos]+nums[1][pos]+nums[2][pos]}</div>
+                        <div>大小: ${nums[0][pos]+nums[1][pos]+nums[2][pos]} ${predictions[pos].includes('大') ? '≥14' : '≤13'} → ${predictions[pos].charAt(0)}</div>
+                        <div>单双: ${nums[0][pos]+nums[1][pos]+nums[2][pos]} ${predictions[pos].includes('双') ? '是偶数' : '是奇数'} → ${predictions[pos].charAt(1)}</div>
+                        <div>预测: ${predictions[pos]}</div>
+                    </div>
+                `;
+            });
+            document.getElementById('comb-algorithm-steps').innerHTML = algorithmSteps;
+
+            // 显示预测
+            document.getElementById('combination-container').classList.remove('hidden');
+            
+            document.getElementById('combination-content').innerHTML = `
+                <div class="flex justify-between items-center">
+                    <div class="text-gray-600">预测期号: <span class="font-medium">${nextPeriod}</span></div>
+                    <div>
+                        <span class="text-gray-600 mr-2">预测结果:</span>
+                        <span class="prediction-badge comb-badge">${predictions.join(' / ')}</span>
+                    </div>
+                </div>
+            `;
+            
+            saveRecord(latestThree[0].qihao, nextPeriod, predictions.join(' / '), 'combination');
+        }
+
+        // 保存记录
+        function saveRecord(period, predictedPeriod, prediction, type) {
+            const records = type === 'kill' ? predictionRecords : combinationRecords;
+            const existing = records.find(r => r.period === period);
+            
+            if (!existing) {
+                records.unshift({
+                    period,
+                    predictedPeriod,
+                    prediction,
+                    type,
+                    actualResult: null,
+                    isCorrect: null,
+                    timestamp: new Date().toISOString()
+                });
+                
+                // 只保留最新100条
+                if (records.length > 100) records.pop();
+                
+                localStorage.setItem(`${type}Records`, JSON.stringify(records));
+                checkPreviousPredictions();
+            }
+        }
+
+        // 检查之前的预测
+        function checkPreviousPredictions() {
+            if (lotteryData.length === 0) return;
+            
+            const latest = lotteryData[0];
+            const nums = latest.opennum.split('+').map(n => parseInt(n.trim()));
+            const sum = nums.reduce((a, b) => a + b, 0);
+            const actual = (sum >= 14 ? '大' : '小') + (sum % 2 === 0 ? '双' : '单');
+            const actualWithSum = `${actual}${sum}`; // 添加总和到实际结果
+            
+            // 检查杀组预测
+            const killRecord = predictionRecords.find(r => r.predictedPeriod === latest.qihao);
+            if (killRecord && killRecord.isCorrect === null) {
+                killRecord.actualResult = actualWithSum;
+                killRecord.isCorrect = actual !== killRecord.prediction.replace('杀', '');
+                localStorage.setItem('predictionRecords', JSON.stringify(predictionRecords));
+            }
+            
+            // 检查组合预测
+            const combRecord = combinationRecords.find(r => r.predictedPeriod === latest.qihao);
+            if (combRecord && combRecord.isCorrect === null) {
+                combRecord.actualResult = actualWithSum;
+                combRecord.isCorrect = combRecord.prediction.split(' / ').includes(actual);
+                localStorage.setItem('combinationRecords', JSON.stringify(combinationRecords));
+            }
+            
+            updateStats();
+            renderRecords();
+        }
+
+        // 更新统计
+        function updateStats() {
+            // 杀组统计
+            const killTotal = predictionRecords.filter(r => r.isCorrect !== null).length;
+            const killCorrect = predictionRecords.filter(r => r.isCorrect).length;
+            document.getElementById('kill-total').textContent = killTotal;
+            document.getElementById('kill-correct').textContent = killCorrect;
+            document.getElementById('kill-wrong').textContent = killTotal - killCorrect;
+            document.getElementById('kill-accuracy').textContent = killTotal > 0 
+                ? `${Math.round((killCorrect / killTotal) * 100)}%` : '0%';
+            
+            // 组合统计
+            const combTotal = combinationRecords.filter(r => r.isCorrect !== null).length;
+            const combCorrect = combinationRecords.filter(r => r.isCorrect).length;
+            document.getElementById('comb-total').textContent = combTotal;
+            document.getElementById('comb-correct').textContent = combCorrect;
+            document.getElementById('comb-wrong').textContent = combTotal - combCorrect;
+            document.getElementById('comb-accuracy').textContent = combTotal > 0 
+                ? `${Math.round((combCorrect / combTotal) * 100)}%` : '0%';
+        }
+
+        // 渲染记录
+        function renderRecords() {
+            const records = currentRecordTab === 'kill' 
+                ? predictionRecords.filter(r => r.isCorrect !== null)
+                : combinationRecords.filter(r => r.isCorrect !== null);
+                
+            const tbody = document.getElementById('prediction-records');
+            
+            if (records.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="4" class="py-4 text-center text-gray-500">
+                            暂无${currentRecordTab === 'kill' ? '杀组' : '组合'}记录
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+            
+            tbody.innerHTML = records.slice(0, 10).map(record => {
+                const isCorrect = record.isCorrect;
+                let predictionDisplay = record.prediction;
+                
+                // 如果是组合预测，确保三个预测在同一行显示
+                if (record.type === 'combination') {
+                    predictionDisplay = record.prediction.split(' / ').map(item => 
+                        `<span class="combination-item">${item}</span>`
+                    ).join(' / ');
+                }
+                
+                return `
+                    <tr>
+                        <td class="text-sm">${record.predictedPeriod}</td>
+                        <td>
+                            <span class="${record.type === 'kill' ? 'kill-badge' : 'comb-badge'} prediction-badge">
+                                ${predictionDisplay}
+                            </span>
+                        </td>
+                        <td class="text-sm">${record.actualResult || '--'}</td>
+                        <td class="${isCorrect ? 'correct' : 'wrong'} text-sm font-medium">
+                            ${isCorrect ? '✓ 正确' : '✗ 错误'}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+    </script>
+</body>
+</html>
